@@ -1,0 +1,16 @@
+<?php
+require_once '../includes/config.php'; require_once '../includes/functions.php'; require_role('citizen');
+$id=(int)($_GET['id']??0);
+$stmt=$dbh->prepare("SELECT c.*,cat.category_name,d.department_name,u.name officer_name FROM complaints c JOIN categories cat ON cat.id=c.category_id JOIN departments d ON d.id=c.department_id LEFT JOIN users u ON u.id=c.officer_id WHERE c.id=? AND c.citizen_id=?");
+$stmt->execute([$id,current_user()['id']]); $c=$stmt->fetch();
+if(!$c){http_response_code(404);exit('Complaint not found.');}
+$stmt=$dbh->prepare("SELECT cu.*,u.name FROM complaint_updates cu JOIN users u ON u.id=cu.updated_by WHERE complaint_id=? ORDER BY cu.created_at DESC"); $stmt->execute([$id]); $updates=$stmt->fetchAll();
+$assetPrefix='../'; $pageTitle='Track Complaint'; require '../includes/header.php';
+?>
+<div class="d-flex justify-content-between flex-wrap gap-2"><div><h2 class="page-heading"><?= e($c['complaint_code']) ?></h2><p class="muted"><?= e($c['title']) ?></p></div><span class="badge-status align-self-start"><?= e($c['status']) ?><?= $c['is_escalated']?' · Escalated':'' ?></span></div>
+<div class="row g-3"><div class="col-lg-7"><div class="card p-4 mb-3"><h5>Complaint details</h5><p><?= nl2br(e($c['description'])) ?></p><p><strong>Category:</strong> <?= e($c['category_name']) ?></p><p><strong>Department:</strong> <?= e($c['department_name']) ?></p><p><strong>Area:</strong> <?= e($c['area']) ?></p><p><strong>Location:</strong> <?= e($c['location']) ?></p><p><strong>Assigned officer:</strong> <?= e($c['officer_name'] ?? 'Not assigned') ?></p><p><strong>Deadline:</strong> <?= e($c['deadline']) ?></p>
+<?php if($c['image']): ?><img class="preview-img" src="../uploads/<?= e($c['image']) ?>" alt="Complaint image"><?php endif; ?>
+<?php if($c['resolution_image']): ?><div class="mt-3"><strong>Resolution evidence</strong><br><img class="preview-img mt-2" src="../uploads/<?= e($c['resolution_image']) ?>" alt="Resolution evidence"></div><?php endif; ?>
+</div></div><div class="col-lg-5"><div class="card p-4"><h5>Progress history</h5><?php foreach($updates as $u): ?><div class="timeline-item"><strong><?= e($u['status']) ?></strong><div class="small muted"><?= e($u['created_at']) ?> · <?= e($u['name']) ?></div><div><?= e($u['remarks']) ?></div></div><?php endforeach; ?></div></div></div>
+<?php if($c['status']==='Pending Verification'): ?><div class="card p-4 mt-3"><h5>Verify resolution</h5><p class="muted">Has the issue actually been resolved?</p><form method="post" action="verify-resolution.php"><input type="hidden" name="complaint_id" value="<?= (int)$c['id'] ?>"><div class="mb-2"><label class="form-label">Rating</label><select class="form-select" name="rating"><option value="5">5 - Excellent</option><option value="4">4 - Good</option><option value="3">3 - Average</option><option value="2">2 - Poor</option><option value="1">1 - Not resolved</option></select></div><div class="mb-3"><label class="form-label">Feedback</label><textarea name="comments" class="form-control"></textarea></div><button class="btn btn-success" name="decision" value="Confirmed">Confirm Resolution</button> <button class="btn btn-outline-danger" name="decision" value="Reopened">Reopen Complaint</button></form></div><?php endif; ?>
+<?php require '../includes/footer.php'; ?>
